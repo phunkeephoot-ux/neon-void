@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Void - Web Game</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --primary-color: #00f3ff;
+            /* Cyan */
+            --danger-color: #ff0055;
+            /* Magenta/Red */
+            --score-color: #ffe600;
+            /* Yellow */
+            --text-color: #ffffff;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            /* Prevent text selection during play */
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            overflow: hidden;
+            /* Prevent scrolling */
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Semantic Layout */
+        header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            pointer-events: none;
+            /* Let clicks pass through to canvas */
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px var(--primary-color);
+            margin-bottom: 5px;
+        }
+
+        .hud-item {
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-shadow: 0 0 5px currentColor;
+        }
+
+        #score-display {
+            color: var(--score-color);
+        }
+
+        #high-score-display {
+            color: #888;
+            font-size: 1rem;
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlays (Start / Game Over) */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 5, 5, 0.85);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            transition: opacity 0.3s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-content {
+            text-align: center;
+            max-width: 500px;
+            padding: 40px;
+            border: 1px solid var(--primary-color);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 20, 40, 0.9);
+        }
+
+        .modal-title {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            color: var(--primary-color);
+            text-shadow: 0 0 15px var(--primary-color);
+        }
+
+        .modal-text {
+            margin-bottom: 30px;
+            line-height: 1.6;
+            color: #ddd;
+        }
+
+        .btn {
+            background: transparent;
+            color: var(--primary-color);
+            border: 2px solid var(--primary-color);
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s ease;
+            font-weight: bold;
+            font-family: var(--font-main);
+        }
+
+        .btn:hover {
+            background: var(--primary-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 20px var(--primary-color);
+            transform: scale(1.05);
+        }
+
+        /* Controls hint */
+        .controls-hint {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            color: #666;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        .key {
+            border: 1px solid #444;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        /* Footer */
+        footer {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #444;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div>
+            <h1>Neon Void</h1>
+            <div id="high-score-display">High Score: 0</div>
+        </div>
+        <div id="score-display">Score: 0</div>
+    </header>
+
+    <main id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <div class="modal-content">
+                <h2 class="modal-title">NEON VOID</h2>
+                <p class="modal-text">
+                    Navigate the void. Collect <strong>Blue Orbs</strong> to gain energy.<br>
+                    Avoid the <strong>Red Seekers</strong>.<br>
+                    The more you collect, the faster they get.
+                </p>
+                <div class="controls-hint">
+                    <span><span class="key">Mouse</span> or <span class="key">Touch</span> to Move</span>
+                </div>
+                <br>
+                <button class="btn" id="start-btn">Initialize</button>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay hidden">
+            <div class="modal-content">
+                <h2 class="modal-title" style="color: var(--danger-color); text-shadow: 0 0 15px var(--danger-color);">
+                    CRITICAL FAILURE</h2>
+                <p class="modal-text">
+                    Final Score: <span id="final-score" style="color: var(--score-color); font-weight: bold;">0</span>
+                </p>
+                <button class="btn" id="restart-btn"
+                    style="border-color: var(--danger-color); color: var(--danger-color);">Reboot System</button>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        v1.0.0 &bull; Use Desktop or Mobile
+    </footer>
+
+    <script>
+        /**
+         * NEON VOID GAME ENGINE
+         * Handles Canvas rendering, Game Loop, and Entity Management.
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const scoreEl = document.getElementById('score-display');
+        const highScoreEl = document.getElementById('high-score-display');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // Game State
+        let animationId;
+        let score = 0;
+        let highScore = localStorage.getItem('neonVoidHighScore') || 0;
+        let isGameRunning = false;
+        let frameCount = 0;
+        let difficultyMultiplier = 1;
+
+        // Update High Score UI immediately
+        highScoreEl.innerText = `High Score: ${highScore}`;
+
+        // Resize handling
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- CLASSES ---
+
+        class Player {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 15;
+                this.color = '#00f3ff';
+                this.trail = [];
+            }
+
+            update(mouseX, mouseY) {
+                // Smooth movement towards mouse/touch
+                // Determine dx/dy based on input
+                const dx = mouseX - this.x;
+                const dy = mouseY - this.y;
+
+                // Move 10% of the distance per frame for a "laggy" fluid feel
+                this.x += dx * 0.12;
+                this.y += dy * 0.12;
+
+                // Create trail effect
+                this.trail.push({ x: this.x, y: this.y, alpha: 1 });
+                if (this.trail.length > 10) {
+                    this.trail.shift();
+                }
+
+                // Fade trail
+                this.trail.forEach(t => t.alpha -= 0.1);
+            }
+
+            draw() {
+                // Draw trail
+                for (let i = 0; i < this.trail.length; i++) {
+                    const point = this.trail[i];
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, this.radius * (i / this.trail.length), 0, Math.PI * 2, false);
+                    ctx.fillStyle = `rgba(0, 243, 255, ${point.alpha * 0.5})`;
+                    ctx.fill();
+                }
+
+                // Draw Core
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.shadowBlur = 0; // Reset
+            }
+        }
+
+        class Enemy {
+            constructor(canvasWidth, canvasHeight, playerRef) {
+                this.radius = Math.random() * 10 + 10; // Random size 10-20
+                this.color = '#ff0055';
+
+                // Spawn at random edge
+                if (Math.random() < 0.5) {
+                    this.x = Math.random() < 0.5 ? 0 - this.radius : canvasWidth + this.radius;
+                    this.y = Math.random() * canvasHeight;
+                } else {
+                    this.x = Math.random() * canvasWidth;
+                    this.y = Math.random() < 0.5 ? 0 - this.radius : canvasHeight + this.radius;
+                }
+
+                // Calculate velocity towards player (at spawn time)
+                const angle = Math.atan2(playerRef.y - this.y, playerRef.x - this.x);
+                // Speed increases with difficulty
+                const velocity = (Math.random() * 2 + 2) * (1 + (difficultyMultiplier * 0.1));
+
+                this.velocity = {
+                    x: Math.cos(angle) * velocity,
+                    y: Math.sin(angle) * velocity
+                };
+            }
+
+            update() {
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Orb {
+            constructor() {
+                this.radius = 8;
+                this.x = Math.random() * (canvas.width - 100) + 50;
+                this.y = Math.random() * (canvas.height - 100) + 50;
+                this.color = '#ffe600'; // Gold/Yellow
+                this.pulse = 0;
+            }
+
+            update() {
+                this.pulse += 0.1;
+            }
+
+            draw() {
+                const scale = 1 + Math.sin(this.pulse) * 0.2;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * scale, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = Math.random() * 3;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = Math.random() * 4;
+                this.velocity = {
+                    x: Math.cos(angle) * velocity,
+                    y: Math.sin(angle) * velocity
+                };
+                this.alpha = 1;
+            }
+
+            update() {
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= 0.02;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- GAME VARIABLES ---
+        let player;
+        let enemies = [];
+        let orbs = [];
+        let particles = [];
+        let mouseX = window.innerWidth / 2;
+        let mouseY = window.innerHeight / 2;
+
+        // Input Listeners
+        window.addEventListener('mousemove', (e) => {
+            if (isGameRunning) {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+            }
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (isGameRunning) {
+                e.preventDefault(); // Stop scrolling
+                mouseX = e.touches[0].clientX;
+                mouseY = e.touches[0].clientY;
+            }
+        }, { passive: false });
+
+        function init() {
+            player = new Player(canvas.width / 2, canvas.height / 2);
+            enemies = [];
+            orbs = [];
+            particles = [];
+            score = 0;
+            difficultyMultiplier = 0;
+            scoreEl.innerText = `Score: ${score}`;
+
+            // Spawn initial orb
+            orbs.push(new Orb());
+        }
+
+        function spawnEnemies() {
+            // Spawn rate depends on difficulty. Base: every 60 frames.
+            if (frameCount % Math.max(20, 60 - Math.floor(score / 50)) === 0) {
+                enemies.push(new Enemy(canvas.width, canvas.height, player));
+            }
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(0, 243, 255, 0.05)';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            const offset = (frameCount * 0.5) % gridSize; // Moving grid effect
+
+            for (let x = 0; x <= canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            for (let y = offset; y <= canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            cancelAnimationFrame(animationId);
+
+            // Update High Score
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('neonVoidHighScore', highScore);
+                highScoreEl.innerText = `High Score: ${highScore}`;
+            }
+
+            finalScoreEl.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function animate() {
+            if (!isGameRunning) return;
+            animationId = requestAnimationFrame(animate);
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.2)'; // Trail effect background clearing
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            frameCount++;
+            difficultyMultiplier = Math.floor(score / 100);
+
+            drawGrid();
+
+            // Player Logic
+            player.update(mouseX, mouseY);
+            player.draw();
+
+            // Particles Logic
+            particles.forEach((particle, index) => {
+                if (particle.alpha <= 0) {
+                    particles.splice(index, 1);
+                } else {
+                    particle.update();
+                    particle.draw();
+                }
+            });
+
+            // Orbs Logic (Collectibles)
+            orbs.forEach((orb, index) => {
+                orb.update();
+                orb.draw();
+
+                const dist = Math.hypot(player.x - orb.x, player.y - orb.y);
+
+                // Collect
+                if (dist - player.radius - orb.radius < 1) {
+                    // Score up
+                    score += 10;
+                    scoreEl.innerText = `Score: ${score}`;
+
+                    // Effects
+                    createExplosion(orb.x, orb.y, orb.color);
+                    orbs.splice(index, 1);
+
+                    // Spawn new orb
+                    orbs.push(new Orb());
+
+                    // Chance to spawn a second orb for bonus
+                    if (Math.random() < 0.2) orbs.push(new Orb());
+                }
+            });
+
+            // Enemies Logic
+            enemies.forEach((enemy, index) => {
+                enemy.update();
+                enemy.draw();
+
+                // Check Game Over Collision
+                const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (dist - player.radius - enemy.radius < 1) {
+                    createExplosion(player.x, player.y, player.color);
+                    gameOver();
+                }
+
+                // Cleanup off-screen enemies
+                if (
+                    enemy.x < -100 ||
+                    enemy.x > canvas.width + 100 ||
+                    enemy.y < -100 ||
+                    enemy.y > canvas.height + 100
+                ) {
+                    enemies.splice(index, 1);
+                }
+            });
+
+            spawnEnemies();
+        }
+
+        // --- BUTTON HANDLERS ---
+        startBtn.addEventListener('click', () => {
+            startScreen.classList.add('hidden');
+            init();
+            isGameRunning = true;
+            animate();
+        });
+
+        restartBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            init();
+            isGameRunning = true;
+            animate();
+        });
+
+    </script>
+</body>
+
+</html>
